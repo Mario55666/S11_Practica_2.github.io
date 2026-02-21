@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Análisis Visual Interactivo — CRT2</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #0e0e0e;
+  --paper: #f5f0e8;
+  --cream: #ede8dc;
+  --accent: #c8392b;
+  --accent2: #2c6e9e;
+  --accent3: #e8a012;
+  --accent4: #2d8a4e;
+  --border: #c4bfb0;
+  --muted: #7a7469;
+  --card: #faf7f2;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'DM Sans', sans-serif; background: var(--paper); color: var(--ink); min-height: 100vh; overflow-x: hidden; }
+
+/* HEADER */
+header {
+  background: var(--ink); color: var(--paper);
+  padding: 1.5rem 2.5rem 1.2rem;
+  border-bottom: 4px solid var(--accent);
+  position: relative;
+}
+header .badge { font-family: 'DM Mono', monospace; font-size: 0.63rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--accent3); margin-bottom: 0.35rem; }
+header h1 { font-family: 'Playfair Display', serif; font-size: clamp(1.4rem, 3.5vw, 2.2rem); font-weight: 900; line-height: 1.1; }
+header p { margin-top: 0.35rem; font-size: 0.82rem; color: #bbb; }
+.header-phase { position: absolute; top: 1rem; right: 2rem; font-family: 'Playfair Display', serif; font-size: 5rem; font-weight: 900; color: rgba(255,255,255,0.04); line-height: 1; user-select: none; }
+
+/* GLOBAL TOOLTIP */
+#g-tip {
+  position: fixed; z-index: 9999;
+  max-width: 260px; min-width: 180px;
+  background: var(--ink); color: var(--paper);
+  border-radius: 4px; padding: 0.65rem 0.9rem;
+  pointer-events: none; opacity: 0; transform: translateY(4px);
+  transition: opacity 0.15s, transform 0.15s;
+  font-size: 0.8rem; line-height: 1.45;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+  border-top: 3px solid var(--accent);
+}
+#g-tip.visible { opacity: 1; transform: translateY(0); }
+#g-tip .tip-tag { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.12em; opacity: 0.6; margin-bottom: 0.15rem; }
+#g-tip .tip-dim { font-family: 'DM Mono', monospace; font-size: 0.58rem; letter-spacing: 0.1em; padding: 0.1rem 0.4rem; border-radius: 2px; display: inline-block; margin-bottom: 0.3rem; color: white; }
+#g-tip .tip-title { font-family: 'Playfair Display', serif; font-size: 0.92rem; font-weight: 700; margin-bottom: 0.3rem; }
+#g-tip .tip-desc { font-size: 0.77rem; color: #ccc; }
+
+/* TWO SCREENS */
+.screens-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: calc(100vh - 80px);
+}
+@media(max-width: 960px) {
+  .screens-container { grid-template-columns: 1fr; }
+  .screen-right { border-left: none; border-top: 3px solid var(--border); }
+}
+
+/* SCREEN LEFT — FIXED EXAMPLE */
+.screen-left {
+  background: #111;
+  position: sticky;
+  top: 0;
+  height: calc(100vh - 80px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+@media(max-width: 960px) {
+  .screen-left { position: relative; height: auto; }
+}
+.screen-left::-webkit-scrollbar { width: 4px; }
+.screen-left::-webkit-scrollbar-track { background: #1a1a1a; }
+.screen-left::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+
+.ex-header {
+  background: #0a0a0a;
+  padding: 0.75rem 1.2rem;
+  border-bottom: 1px solid #333;
+  display: flex; align-items: center; gap: 0.6rem;
+}
+.ex-header .pill { background: var(--accent); color: white; font-family: 'DM Mono', monospace; font-size: 0.6rem; padding: 0.15rem 0.5rem; border-radius: 2px; letter-spacing: 0.1em; }
+.ex-header .title { color: #eee; font-size: 0.82rem; font-weight: 600; }
+.ex-header .subtitle { color: #888; font-size: 0.72rem; margin-left: auto; }
+
+/* Stage */
+.ex-stage-outer {
+  position: relative;
+  background: #000;
+}
+.ex-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2/3;
+  overflow: hidden;
+}
+.ex-img-wrap img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0.92;
+}
+
+/* Hotspots on stage-outer (outside overflow:hidden) */
+.hs {
+  position: absolute;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid white;
+  cursor: pointer;
+  z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'DM Mono', monospace; font-size: 0.6rem; font-weight: 700;
+  color: white; text-shadow: 0 1px 3px rgba(0,0,0,0.7);
+  box-shadow: 0 0 0 3px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.6);
+  transition: transform 0.2s, box-shadow 0.2s;
+  animation: hsPulse 2.5s ease-in-out infinite;
+}
+.hs:hover { transform: scale(1.35); animation: none; box-shadow: 0 0 0 5px rgba(255,255,255,0.3), 0 4px 16px rgba(0,0,0,0.6); }
+@keyframes hsPulse {
+  0%,100% { box-shadow: 0 0 0 3px rgba(0,0,0,0.4), 0 0 0 6px rgba(255,255,255,0.12); }
+  50% { box-shadow: 0 0 0 3px rgba(0,0,0,0.4), 0 0 0 12px rgba(255,255,255,0.0); }
+}
+
+/* Analysis table */
+.analysis-block { padding: 0.8rem 1.2rem; }
+.analysis-block .block-label {
+  font-family: 'DM Mono', monospace; font-size: 0.6rem;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: #666; margin-bottom: 0.5rem;
+}
+.dim-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.dim-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid #222; vertical-align: top; line-height: 1.5; color: #ddd; }
+.dim-table tr:last-child td { border-bottom: none; }
+.dim-table .dt { white-space: nowrap; font-weight: 600; color: var(--accent2); font-size: 0.72rem; padding-right: 0.8rem; }
+.hs-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.6rem 1.2rem 0.8rem; }
+.hs-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 20px; font-size: 0.7rem; font-weight: 500; color: white; cursor: default; }
+.hs-chip .cdot { width: 6px; height: 6px; border-radius: 50%; background: white; opacity: 0.6; }
+
+/* SCREEN RIGHT */
+.screen-right {
+  background: var(--paper);
+  border-left: 3px solid var(--border);
+  padding: 0;
+  overflow-y: auto;
+}
+.screen-right::-webkit-scrollbar { width: 4px; }
+.screen-right::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.sr-header {
+  background: var(--ink); color: var(--paper);
+  padding: 0.75rem 1.5rem;
+  border-bottom: 2px solid var(--accent2);
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+}
+.sr-header .pill2 { background: var(--accent2); color: white; font-family: 'DM Mono', monospace; font-size: 0.6rem; padding: 0.15rem 0.5rem; border-radius: 2px; letter-spacing: 0.1em; }
+.sr-header .title { color: #eee; font-size: 0.82rem; font-weight: 600; }
+
+/* Thumbnails grid */
+.thumbs-section { padding: 1rem 1.5rem; background: var(--cream); border-bottom: 2px solid var(--border); }
+.thumbs-label { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.14em; color: var(--muted); margin-bottom: 0.6rem; }
+.thumbs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 0.5rem;
+}
+.thumb-item {
+  position: relative;
+  cursor: pointer;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 2.5px solid transparent;
+  transition: border-color 0.2s, transform 0.2s;
+  aspect-ratio: 2/3;
+  background: #111;
+}
+.thumb-item:hover { transform: scale(1.05); border-color: var(--accent2); }
+.thumb-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.thumb-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-play {
+  position: absolute; bottom: 3px; right: 3px;
+  background: rgba(0,0,0,0.75); color: white;
+  border-radius: 50%; width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.55rem; text-decoration: none;
+  transition: background 0.2s;
+  z-index: 10;
+}
+.thumb-play:hover { background: var(--accent); }
+.thumb-title {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: linear-gradient(transparent, rgba(0,0,0,0.85));
+  color: white; font-size: 0.5rem; padding: 0.8rem 0.2rem 0.2rem;
+  text-align: center; line-height: 1.2;
+}
+
+/* Student work area */
+.student-area { padding: 1.2rem 1.5rem; }
+.s-title { font-family: 'Playfair Display', serif; font-size: 1.1rem; font-weight: 700; margin-bottom: 0.3rem; }
+.s-subtitle { font-size: 0.78rem; color: var(--muted); margin-bottom: 1rem; }
+
+/* Student image stage */
+.st-stage-outer {
+  position: relative;
+  background: #111;
+  border-radius: 4px;
+  margin-bottom: 0.6rem;
+  border: 1.5px solid var(--border);
+  min-height: 120px;
+}
+.st-img-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.st-img-wrap img { width: 100%; display: block; }
+
+.selected-poster-info {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 4px;
+  margin-bottom: 1rem;
+  font-size: 0.8rem;
+}
+.selected-poster-info img { height: 40px; width: auto; border-radius: 2px; border: 1px solid var(--border); }
+.selected-poster-info .sp-name { font-weight: 600; }
+.selected-poster-info .sp-year { color: var(--muted); font-size: 0.72rem; }
+.selected-poster-info .sp-trailer { margin-left: auto; color: var(--accent); font-size: 0.72rem; text-decoration: none; display: flex; align-items: center; gap: 0.25rem; }
+.selected-poster-info .sp-trailer:hover { text-decoration: underline; }
+
+/* Hotspot placement UI */
+.hs-builder {
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 4px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.hs-builder .bld-label { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.13em; color: var(--muted); margin-bottom: 0.7rem; }
+.dim-tabs { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+.dim-tab {
+  padding: 0.3rem 0.7rem;
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  font-size: 0.72rem; font-weight: 600;
+  cursor: pointer; background: white;
+  transition: all 0.15s;
+  color: var(--muted);
+}
+.dim-tab:hover { border-color: currentColor; }
+.dim-tab.active { color: white; border-color: transparent; }
+.dim-tab[data-dim="cod"] { --dc: #2c6e9e; }
+.dim-tab[data-dim="den"] { --dc: #2d8a4e; }
+.dim-tab[data-dim="con"] { --dc: #e8a012; }
+.dim-tab[data-dim="fal"] { --dc: #c8392b; }
+.dim-tab.active { background: var(--dc); border-color: var(--dc); }
+
+.hs-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.hs-fields .full { grid-column: 1 / -1; }
+.hs-field label { display: block; font-size: 0.7rem; font-weight: 600; color: var(--muted); margin-bottom: 0.2rem; }
+.hs-field input, .hs-field textarea, .hs-field select {
+  width: 100%; padding: 0.45rem 0.6rem;
+  border: 1.5px solid var(--border); border-radius: 3px;
+  background: white; font-family: 'DM Sans', sans-serif;
+  font-size: 0.8rem; color: var(--ink); outline: none;
+  transition: border-color 0.2s;
+}
+.hs-field input:focus, .hs-field textarea:focus, .hs-field select:focus { border-color: var(--accent2); }
+.hs-field textarea { resize: vertical; min-height: 52px; }
+
+.btn-add-hs {
+  padding: 0.45rem 1rem; background: var(--accent2); color: white;
+  border: none; border-radius: 3px; font-family: 'DM Sans', sans-serif;
+  font-size: 0.78rem; font-weight: 600; cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-add-hs:hover { background: #245a87; }
+
+.click-hint {
+  font-size: 0.72rem; color: var(--muted);
+  padding: 0.4rem 0.8rem; background: #f0f6fb;
+  border: 1px dashed var(--accent2); border-radius: 3px;
+  margin-bottom: 0.6rem;
+  display: none;
+}
+.click-hint.visible { display: block; }
+
+/* Hotspot list */
+.hs-list-container { margin-bottom: 1rem; }
+.hs-list-label { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.13em; color: var(--muted); margin-bottom: 0.4rem; }
+.hs-list-items { display: flex; flex-direction: column; gap: 0.35rem; }
+.hs-list-item {
+  display: flex; align-items: flex-start; gap: 0.5rem;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 3px; padding: 0.5rem 0.6rem;
+  font-size: 0.78rem;
+}
+.hs-list-item .hi-badge { padding: 0.15rem 0.45rem; border-radius: 2px; font-family: 'DM Mono', monospace; font-size: 0.62rem; color: white; white-space: nowrap; flex-shrink: 0; }
+.hs-list-item .hi-content { flex: 1; }
+.hs-list-item .hi-name { font-weight: 600; }
+.hs-list-item .hi-dim { font-size: 0.68rem; color: var(--muted); }
+.hs-list-item .hi-desc { font-size: 0.72rem; color: var(--muted); margin-top: 0.15rem; }
+.hs-list-item .hi-del { background: none; border: 1px solid var(--border); border-radius: 2px; padding: 0.1rem 0.4rem; cursor: pointer; font-size: 0.68rem; color: var(--accent); flex-shrink: 0; }
+.hs-list-item .hi-del:hover { background: #fef0ee; }
+
+/* Matrix preview */
+.matrix-preview {
+  background: var(--card); border: 1.5px solid var(--border);
+  border-radius: 4px; padding: 1rem; margin-bottom: 1rem;
+}
+.matrix-preview .mp-label { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.13em; color: var(--muted); margin-bottom: 0.6rem; }
+.matrix-row { margin-bottom: 0.6rem; }
+.matrix-row .mr-dim {
+  font-size: 0.7rem; font-weight: 700; margin-bottom: 0.2rem;
+  display: flex; align-items: center; gap: 0.3rem;
+}
+.mr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.matrix-row .mr-input { width: 100%; padding: 0.5rem 0.6rem; border: 1.5px solid var(--border); border-radius: 3px; background: white; font-family: 'DM Sans', sans-serif; font-size: 0.8rem; color: var(--ink); outline: none; resize: vertical; min-height: 64px; transition: border-color 0.2s; }
+.matrix-row .mr-input:focus { border-color: var(--accent2); }
+
+/* Student info */
+.student-info-bar {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.si-field { display: flex; flex-direction: column; gap: 0.2rem; }
+.si-field label { font-size: 0.68rem; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
+.si-field input {
+  padding: 0.45rem 0.6rem; border: 1.5px solid var(--border);
+  border-radius: 3px; background: white; font-family: 'DM Sans', sans-serif;
+  font-size: 0.8rem; color: var(--ink); outline: none;
+  transition: border-color 0.2s;
+}
+.si-field input:focus { border-color: var(--accent2); }
+.si-full { grid-column: 1 / -1; }
+
+.btn-submit {
+  width: 100%; padding: 0.85rem; background: var(--accent); color: white;
+  border: none; border-radius: 3px; font-family: 'DM Sans', sans-serif;
+  font-size: 0.9rem; font-weight: 700; letter-spacing: 0.03em;
+  cursor: pointer; transition: background 0.2s;
+  box-shadow: 3px 3px 0 rgba(200,57,43,0.25);
+}
+.btn-submit:hover { background: #a82e20; }
+
+.note-box { background: #fffbf0; border: 1px solid #e8c84a; border-radius: 3px; padding: 0.6rem 0.8rem; font-size: 0.75rem; color: #7a6010; margin-top: 0.7rem; display: flex; gap: 0.4rem; }
+.success-banner { display: none; background: var(--accent4); color: white; padding: 0.9rem; border-radius: 3px; font-weight: 600; text-align: center; margin-top: 0.7rem; font-size: 0.85rem; }
+
+.section-divider { border: none; border-top: 2px solid var(--border); margin: 1.2rem 0; }
+
+/* Placeholder for no image */
+.no-image-placeholder {
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 0.4rem;
+  padding: 3rem 1rem; color: #555;
+  text-align: center;
+}
+.no-image-placeholder .nip-icon { font-size: 2.5rem; opacity: 0.4; }
+.no-image-placeholder p { font-size: 0.8rem; opacity: 0.6; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-phase">P</div>
+  <div class="badge">📚 Semana 11 · Semiotica de la Imagen · 2026</div>
+  <h1> Actividad 2: Análisis Visual Interactivo — Discurso Visual y Semiótica</h1>
+  <p>Código · Denotación · Connotación · Falacia referencial</p>
+</header>
+
+<!-- GLOBAL TOOLTIP -->
+<div id="g-tip">
+  <div class="tip-tag" id="tip-tag"></div>
+  <div class="tip-dim" id="tip-dim"></div>
+  <div class="tip-title" id="tip-title"></div>
+  <div class="tip-desc" id="tip-desc"></div>
+</div>
+
+<div class="screens-container">
+
+  <!-- ══════════════════════════════════════════════════════
+       PANTALLA 1 — EJEMPLO RESUELTO (FIJO)
+  ══════════════════════════════════════════════════════ -->
+  <div class="screen-left">
+    <div class="ex-header">
+      <span class="pill">PANTALLA 1</span>
+      <span class="title">📽️ Ejemplo Resuelto — Mission: Impossible – Fallout</span>
+      <span class="subtitle">Referencia fija</span>
+    </div>
+
+    <!-- Poster + hotspots -->
+    <div class="ex-stage-outer" id="ex-stage">
+      <div class="ex-img-wrap" id="ex-img-wrap">
+        <img src="mission_impossible__fallout_ver4.jpg" alt="Mission Impossible Fallout" id="ex-poster">
+      </div>
+      <!-- Hotspots outside overflow:hidden, z-index:100 -->
+      <div class="hs" data-tag="H1 · Composición" data-dim="cod" data-title="Doble exposición" data-desc="Rostro del protagonista superpuesto a la ciudad → omnipresencia cognitiva del héroe. Él 'contiene' el conflicto en sí mismo. Código compositivo dominante." data-color="#2c6e9e" style="background:#2c6e9e;top:22%;left:55%">H1</div>
+      <div class="hs" data-tag="H2 · Símbolo / Denotación" data-dim="den" data-title="Torre Eiffel" data-desc="Denotación literal: monumento parisino reconocible. Objeto-signo que activa el mito de la civilización occidental amenazada. París como escenario connotado." data-color="#2d8a4e" style="background:#2d8a4e;top:60%;left:35%">H2</div>
+      <div class="hs" data-tag="H3 · Código cromático" data-dim="con" data-title="Paleta azul-gris" data-desc="Connotación: frialdad, amenaza latente, urgencia operativa. La desaturación construye un mundo en estado de excepción permanente. Naturaliza la guerra como condición normal." data-color="#e8a012" style="background:#e8a012;top:38%;left:14%">H3</div>
+      <div class="hs" data-tag="H4 · Falacia referencial" data-dim="fal" data-title="Héroe omnipotente" data-desc="Falacia: el receptor puede inferir que un solo agente determina eventos geopolíticos globales. Confunde representación heroica con realidad operativa de los servicios de inteligencia." data-color="#c8392b" style="background:#c8392b;top:82%;left:58%">H4</div>
+    </div>
+
+    <!-- Legend chips -->
+    <div class="hs-chips">
+      <span class="hs-chip" style="background:#2c6e9e"><span class="cdot"></span>H1 Código visual</span>
+      <span class="hs-chip" style="background:#2d8a4e"><span class="cdot"></span>H2 Denotación</span>
+      <span class="hs-chip" style="background:#e8a012"><span class="cdot"></span>H3 Connotación</span>
+      <span class="hs-chip" style="background:#c8392b"><span class="cdot"></span>H4 Falacia referencial</span>
+    </div>
+
+    <!-- Analysis table -->
+    <div class="analysis-block">
+      <div class="block-label">MATRIZ DE ANÁLISIS</div>
+      <table class="dim-table">
+        <tr>
+          <td class="dt" style="color:#2c6e9e">Códigos visuales</td>
+          <td>Doble exposición (composición). Paleta gris-azulada (código cromático). Torre Eiffel como objeto-signo. Tipografía bold condensada en rojo.</td>
+        </tr>
+        <tr>
+          <td class="dt" style="color:#2d8a4e">Denotación</td>
+          <td>Rostro masculino superpuesto a la Torre Eiffel. Tres personas caminan en el plano inferior. Helicóptero en esquina derecha. Texto: "Tom Cruise / Mission: Impossible Fallout / July 26".</td>
+        </tr>
+        <tr>
+          <td class="dt" style="color:#e8a012">Connotación</td>
+          <td>Omnipresencia cognitiva del héroe. Mito del héroe solitario que salva la civilización occidental. La mirada al horizonte connota visión estratégica y liderazgo providencial (Barthes: mito naturalizado).</td>
+        </tr>
+        <tr>
+          <td class="dt" style="color:#c8392b">Falacia referencial</td>
+          <td>El receptor infiere que un solo agente determina eventos geopolíticos. La estetización del peligro anestesia la percepción crítica y hace verosímil lo que es pura convención narrativa.</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       PANTALLA 2 — EJERCICIO DEL EQUIPO
+  ══════════════════════════════════════════════════════ -->
+  <div class="screen-right">
+    <div class="sr-header">
+      <span class="pill2">PANTALLA 2</span>
+      <span class="title">✏️ Ejercicio del Equipo — Selecciona una pieza y analízala</span>
+    </div>
+
+    <!-- THUMBNAIL GRID WITH TRAILER LINKS -->
+    <div class="thumbs-section">
+      <div class="thumbs-label">SELECCIONA UNA PIEZA VISUAL PARA ANALIZAR — CLIC EN ▶ PARA VER EL TRÁILER</div>
+      <div class="thumbs-grid" id="thumbs-grid">
+
+        <div class="thumb-item active" onclick="selectPiece('mi_fallout')" id="thumb-mi_fallout">
+          <img src="mission_impossible__fallout_ver4.jpg" alt="Mission Impossible Fallout">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=pNDmFpdsaOo" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">MI: Fallout</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('star_wars')" id="thumb-star_wars">
+          <img src="star_wars_the_rise_of_skywalker_ver22.jpg" alt="Star Wars Rise of Skywalker">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=Izme__ZsURY" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Star Wars: TROS</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('antman')" id="thumb-antman">
+          <img src="antman_and_the_wasp_ver2.jpg" alt="Ant-Man and the Wasp">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=lh3AQ1Xejxc" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Ant-Man & Wasp</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('downfall')" id="thumb-downfall">
+          <img src="downfall_ver4.jpg" alt="Downfall">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=T3jRHPnBZSg" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Downfall</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('sicario')" id="thumb-sicario">
+          <img src="sicario_day_of_the_soldado_ver9.jpg" alt="Sicario Day of the Soldado">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=os5zLBSITp8" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Sicario 2</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('allied')" id="thumb-allied">
+          <img src="allied.jpg" alt="Allied">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=XADbnre9LVg" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Allied</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('addams')" id="thumb-addams">
+          <img src="addams_family.jpg" alt="The Addams Family">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=pDgn0IrXOVk" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Addams Family</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('sas')" id="thumb-sas">
+          <img src="sas_red_notice.jpg" alt="SAS Red Notice">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=aUcRktO8VOk" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">SAS: Red Notice</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('terminator')" id="thumb-terminator">
+          <img src="terminator_dark_fate_ver15.jpg" alt="Terminator Dark Fate">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=JK2lwQ_gEa4" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Terminator: DF</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('stowaway')" id="thumb-stowaway">
+          <img src="stowaway.jpg" alt="Stowaway">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=c0_6jScElfg" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Stowaway</div>
+        </div>
+
+        <div class="thumb-item" onclick="selectPiece('above')" id="thumb-above">
+          <img src="above_and_beyond_ver2.jpg" alt="Above and Beyond">
+          <a class="thumb-play" href="https://www.youtube.com/watch?v=bNMJGaptDds" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver tráiler">▶</a>
+          <div class="thumb-title">Above & Beyond</div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- STUDENT WORK AREA -->
+    <div class="student-area">
+
+      <!-- Selected piece info bar -->
+      <div class="selected-poster-info" id="sel-info">
+        <img id="sel-thumb" src="mission_impossible__fallout_ver4.jpg" alt="">
+        <div>
+          <div class="sp-name" id="sel-name">Mission: Impossible – Fallout</div>
+          <div class="sp-year" id="sel-year">2018 · Tom Cruise · Dir. McQuarrie</div>
+        </div>
+        <a class="sp-trailer" id="sel-trailer" href="https://www.youtube.com/watch?v=pNDmFpdsaOo" target="_blank" rel="noopener">▶ Ver tráiler</a>
+      </div>
+
+      <!-- Poster stage with student hotspots -->
+      <div class="st-stage-outer" id="st-stage">
+        <div class="st-img-wrap" id="st-img-wrap">
+          <img id="st-poster" src="mission_impossible__fallout_ver4.jpg" alt="Pieza seleccionada">
+        </div>
+        <!-- Student hotspots will be injected here by JS -->
+      </div>
+
+      <div class="click-hint visible" id="click-hint">
+        👆 Configura el hotspot a continuación y luego haz <strong>clic sobre la imagen</strong> para colocarlo, o usa el botón "+ Agregar".
+      </div>
+
+      <!-- HOTSPOT BUILDER -->
+      <div class="hs-builder">
+        <div class="bld-label">CONSTRUCTOR DE HOTSPOTS — DEFINE ATRIBUTOS POR DIMENSIÓN SEMIÓTICA</div>
+
+        <!-- Dimension selector -->
+        <div class="dim-tabs">
+          <button class="dim-tab active" data-dim="cod" onclick="selectDim(this)">🔵 Código visual</button>
+          <button class="dim-tab" data-dim="den" onclick="selectDim(this)">🟢 Denotación</button>
+          <button class="dim-tab" data-dim="con" onclick="selectDim(this)">🟡 Connotación</button>
+          <button class="dim-tab" data-dim="fal" onclick="selectDim(this)">🔴 Falacia referencial</button>
+        </div>
+
+        <div class="hs-fields">
+          <div class="hs-field">
+            <label>Etiqueta (ej. H1)</label>
+            <input type="text" id="hb-tag" placeholder="H1">
+          </div>
+          <div class="hs-field">
+            <label>Sistema de signo / elemento</label>
+            <input type="text" id="hb-element" placeholder="Ej. Código cromático">
+          </div>
+          <div class="hs-field full">
+            <label>Título del análisis</label>
+            <input type="text" id="hb-title" placeholder="Ej. Paleta azul-gris → frialdad y amenaza">
+          </div>
+          <div class="hs-field full">
+            <label>Descripción semiótica</label>
+            <textarea id="hb-desc" placeholder="¿Qué connota, denota o qué código activa este elemento? ¿Cómo naturaliza el mito?"></textarea>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.7rem;margin-top:0.6rem;flex-wrap:wrap;">
+          <button class="btn-add-hs" onclick="addHotspot()">+ Agregar hotspot</button>
+          <span style="font-size:0.72rem;color:var(--muted);">O haz clic directamente sobre la imagen</span>
+        </div>
+      </div>
+
+      <!-- Hotspot list -->
+      <div class="hs-list-container" id="hs-list-container" style="display:none">
+        <div class="hs-list-label">HOTSPOTS REGISTRADOS</div>
+        <div class="hs-list-items" id="hs-list-items"></div>
+      </div>
+
+      <hr class="section-divider">
+
+      <!-- ANALYSIS MATRIX -->
+      <div class="matrix-preview">
+        <div class="mp-label">MATRIZ DE ANÁLISIS — COMPLETA LAS CUATRO DIMENSIONES</div>
+        <div class="matrix-row">
+          <div class="mr-dim"><span class="mr-dot" style="background:#2c6e9e"></span> Códigos visuales predominantes</div>
+          <textarea class="mr-input" id="mx-cod" placeholder="¿Qué sistemas de signos predominan? (color, composición, tipografía, encuadre, vestuario, iconografía…)"></textarea>
+        </div>
+        <div class="matrix-row">
+          <div class="mr-dim"><span class="mr-dot" style="background:#2d8a4e"></span> Denotación — nivel 1</div>
+          <textarea class="mr-input" id="mx-den" placeholder="Descripción literal: personas, objetos, acciones, texto visible en la pieza. Sin interpretación."></textarea>
+        </div>
+        <div class="matrix-row">
+          <div class="mr-dim"><span class="mr-dot" style="background:#e8a012"></span> Connotación — nivel 2</div>
+          <textarea class="mr-input" id="mx-con" placeholder="Valores, mitos, estereotipos, ideologías que la pieza sugiere. ¿Qué naturaliza? ¿Qué emociones activa?"></textarea>
+        </div>
+        <div class="matrix-row">
+          <div class="mr-dim"><span class="mr-dot" style="background:#c8392b"></span> Falacia referencial</div>
+          <textarea class="mr-input" id="mx-fal" placeholder="¿El mensaje confunde representación con realidad? ¿Qué promesa exagerada funciona como real? ¿Cómo opera la naturalización?"></textarea>
+        </div>
+      </div>
+
+      <hr class="section-divider">
+
+      <!-- STUDENT DATA + SUBMIT -->
+      <div style="font-family:'DM Mono',monospace;font-size:0.6rem;letter-spacing:0.14em;color:var(--muted);margin-bottom:0.7rem;">DATOS DEL EQUIPO</div>
+      <div class="student-info-bar">
+        <div class="si-field"><label>Integrante 1 (nombre completo) *</label><input type="text" id="si-n1" placeholder="Nombres y apellidos"></div>
+        <div class="si-field"><label>Integrante 2</label><input type="text" id="si-n2" placeholder="Nombres y apellidos"></div>
+        <div class="si-field"><label>Integrante 3</label><input type="text" id="si-n3" placeholder="Nombres y apellidos"></div>
+        <div class="si-field"><label>Integrante 4</label><input type="text" id="si-n4" placeholder="Nombres y apellidos"></div>
+        <div class="si-field si-full"><label>Correo del equipo *</label><input type="email" id="si-email" placeholder="correo@utp.edu.pe"></div>
+        <div class="si-field si-full"><label>Sección / Grupo *</label><input type="text" id="si-seccion" placeholder="Ej. CRT2-06A"></div>
+      </div>
+
+      <button class="btn-submit" onclick="submitForm()">Enviar análisis completo ✉️</button>
+      <div class="note-box"><span>📧</span><span>Docente: Mg Mario Quiroz · Curso: Semiótica de la Imagen · 2026 · Semana 11</span></div>
+      <div class="success-banner" id="success-banner">✅ ¡Formulario enviado! Revisa tu bandeja de entrada.</div>
+
+    </div><!-- /student-area -->
+  </div><!-- /screen-right -->
+
+</div><!-- /screens-container -->
+
+<script>
+// ═══════════════════════════════════════
+// GLOBAL TOOLTIP
+// ═══════════════════════════════════════
+const gTip = document.getElementById('g-tip');
+const MARGIN = 12;
+const dimLabels = { cod: 'CÓDIGO VISUAL', den: 'DENOTACIÓN', con: 'CONNOTACIÓN', fal: 'FALACIA REFERENCIAL' };
+const dimColors = { cod: '#2c6e9e', den: '#2d8a4e', con: '#e8a012', fal: '#c8392b' };
+
+function positionTip(e) {
+  const hs = e.currentTarget;
+  const rect = hs.getBoundingClientRect();
+  const tw = 260, th = gTip.offsetHeight || 130;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let top = rect.top - th - MARGIN;
+  if (top < MARGIN) top = rect.bottom + MARGIN;
+  let left = rect.left + rect.width / 2 - tw / 2;
+  left = Math.max(MARGIN, Math.min(left, vw - tw - MARGIN));
+  top = Math.max(MARGIN, Math.min(top, vh - th - MARGIN));
+  gTip.style.left = left + 'px';
+  gTip.style.top = top + 'px';
+  const color = hs.dataset.color || '#c8392b';
+  gTip.style.borderTopColor = color;
+}
+
+function showTip(e) {
+  const hs = e.currentTarget;
+  document.getElementById('tip-tag').textContent = hs.dataset.tag || '';
+  const dimKey = hs.dataset.dim || '';
+  const dimEl = document.getElementById('tip-dim');
+  dimEl.textContent = dimLabels[dimKey] || '';
+  dimEl.style.background = dimColors[dimKey] || '#444';
+  document.getElementById('tip-title').textContent = hs.dataset.title || '';
+  document.getElementById('tip-desc').textContent = hs.dataset.desc || '';
+  gTip.classList.add('visible');
+  positionTip(e);
+}
+function hideTip() { gTip.classList.remove('visible'); }
+
+function attachHotspot(el) {
+  el.addEventListener('mouseenter', showTip);
+  el.addEventListener('mouseleave', hideTip);
+  el.addEventListener('mousemove', positionTip);
+}
+document.querySelectorAll('.hs').forEach(attachHotspot);
+
+// ═══════════════════════════════════════
+// PIECES DATA
+// ═══════════════════════════════════════
+const pieces = {
+  mi_fallout:  { img: 'mission_impossible__fallout_ver4.jpg', name: 'Mission: Impossible – Fallout', year: '2018 · Tom Cruise · Dir. McQuarrie', trailer: 'https://www.youtube.com/watch?v=pNDmFpdsaOo' },
+  star_wars:   { img: 'star_wars_the_rise_of_skywalker_ver22.jpg', name: 'Star Wars: The Rise of Skywalker', year: '2019 · Disney / Lucasfilm · Dir. J.J. Abrams', trailer: 'https://www.youtube.com/watch?v=Izme__ZsURY' },
+  antman:      { img: 'antman_and_the_wasp_ver2.jpg', name: 'Ant-Man and the Wasp', year: '2018 · Marvel Studios · Dir. Peyton Reed', trailer: 'https://www.youtube.com/watch?v=lh3AQ1Xejxc' },
+  downfall:    { img: 'downfall_ver4.jpg', name: 'Downfall (La caída)', year: '2004 · Dir. Oliver Hirschbiegel · Nominada Oscar', trailer: 'https://www.youtube.com/watch?v=T3jRHPnBZSg' },
+  sicario:     { img: 'sicario_day_of_the_soldado_ver9.jpg', name: 'Sicario: Day of the Soldado', year: '2018 · Benicio del Toro · Josh Brolin', trailer: 'https://www.youtube.com/watch?v=os5zLBSITp8' },
+  allied:      { img: 'allied.jpg', name: 'Allied', year: '2016 · Brad Pitt · Marion Cotillard · Dir. Zemeckis', trailer: 'https://www.youtube.com/watch?v=XADbnre9LVg' },
+  addams:      { img: 'addams_family.jpg', name: 'The Addams Family', year: '2019 · Animación · Dir. Greg Tiernan', trailer: 'https://www.youtube.com/watch?v=pDgn0IrXOVk' },
+  sas:         { img: 'sas_red_notice.jpg', name: 'SAS: Red Notice', year: '2021 · Sam Heughan · Andy Serkis', trailer: 'https://www.youtube.com/watch?v=aUcRktO8VOk' },
+  terminator:  { img: 'terminator_dark_fate_ver15.jpg', name: 'Terminator: Dark Fate', year: '2019 · Linda Hamilton · Arnold Schwarzenegger', trailer: 'https://www.youtube.com/watch?v=JK2lwQ_gEa4' },
+  stowaway:    { img: 'stowaway.jpg', name: 'Stowaway', year: '2021 · Anna Kendrick · Netflix', trailer: 'https://www.youtube.com/watch?v=c0_6jScElfg' },
+  above:       { img: 'above_and_beyond_ver2.jpg', name: 'Above and Beyond', year: '2014 · Documental · Dir. Roberta Grossman', trailer: 'https://www.youtube.com/watch?v=bNMJGaptDds' },
+};
+
+let currentPiece = 'mi_fallout';
+let studentHotspots = [];
+let currentDim = 'cod';
+let waitingForClick = false;
+
+// ═══════════════════════════════════════
+// SELECT PIECE
+// ═══════════════════════════════════════
+function selectPiece(key) {
+  currentPiece = key;
+  const p = pieces[key];
+  // Update thumbnails
+  document.querySelectorAll('.thumb-item').forEach(t => t.classList.remove('active'));
+  document.getElementById('thumb-' + key)?.classList.add('active');
+  // Update info bar
+  document.getElementById('sel-thumb').src = p.img;
+  document.getElementById('sel-name').textContent = p.name;
+  document.getElementById('sel-year').textContent = p.year;
+  document.getElementById('sel-trailer').href = p.trailer;
+  // Update poster
+  document.getElementById('st-poster').src = p.img;
+  // Clear hotspots
+  studentHotspots = [];
+  renderStudentHotspots();
+  // Clear matrix
+  ['cod','den','con','fal'].forEach(d => { const el = document.getElementById('mx-'+d); if(el) el.value = ''; });
+}
+
+// ═══════════════════════════════════════
+// DIMENSION SELECTOR
+// ═══════════════════════════════════════
+function selectDim(btn) {
+  document.querySelectorAll('.dim-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  currentDim = btn.dataset.dim;
+}
+
+// ═══════════════════════════════════════
+// HOTSPOT PLACEMENT
+// ═══════════════════════════════════════
+document.getElementById('st-stage').addEventListener('click', function(e) {
+  if (e.target.classList.contains('hs')) return; // clicked on existing hs
+  const rect = this.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width * 100).toFixed(1);
+  const y = ((e.clientY - rect.top) / rect.height * 100).toFixed(1);
+  const tag = document.getElementById('hb-tag').value.trim() || ('H' + (studentHotspots.length + 1));
+  const element = document.getElementById('hb-element').value.trim();
+  const title = document.getElementById('hb-title').value.trim();
+  const desc = document.getElementById('hb-desc').value.trim();
+  if (!title && !element) { alert('Por favor ingresa al menos el título o elemento del hotspot antes de hacer clic en la imagen.'); return; }
+  addHotspotAt(tag, element, title, desc, currentDim, parseFloat(x), parseFloat(y));
+  // Clear fields
+  document.getElementById('hb-tag').value = '';
+  document.getElementById('hb-element').value = '';
+  document.getElementById('hb-title').value = '';
+  document.getElementById('hb-desc').value = '';
+});
+
+function addHotspot() {
+  const tag = document.getElementById('hb-tag').value.trim() || ('H' + (studentHotspots.length + 1));
+  const element = document.getElementById('hb-element').value.trim();
+  const title = document.getElementById('hb-title').value.trim();
+  const desc = document.getElementById('hb-desc').value.trim();
+  if (!title && !element) { alert('Ingresa al menos el título del hotspot.'); return; }
+  // Place at a default position
+  const x = 15 + (studentHotspots.length % 5) * 16;
+  const y = 20 + Math.floor(studentHotspots.length / 5) * 25;
+  addHotspotAt(tag, element, title, desc, currentDim, x, y);
+  document.getElementById('hb-tag').value = '';
+  document.getElementById('hb-element').value = '';
+  document.getElementById('hb-title').value = '';
+  document.getElementById('hb-desc').value = '';
+}
+
+function addHotspotAt(tag, element, title, desc, dim, x, y) {
+  studentHotspots.push({ tag, element, title, desc, dim, x, y });
+  renderStudentHotspots();
+}
+
+function removeHotspot(i) {
+  studentHotspots.splice(i, 1);
+  renderStudentHotspots();
+}
+
+function renderStudentHotspots() {
+  const stage = document.getElementById('st-stage');
+  stage.querySelectorAll('.hs').forEach(h => h.remove());
+  studentHotspots.forEach((h, i) => {
+    const el = document.createElement('div');
+    el.className = 'hs';
+    el.dataset.tag = h.tag + ' · ' + (dimLabels[h.dim] || h.dim);
+    el.dataset.dim = h.dim;
+    el.dataset.title = h.title || h.element;
+    el.dataset.desc = h.desc;
+    el.dataset.color = dimColors[h.dim] || '#888';
+    el.style.background = dimColors[h.dim] || '#888';
+    el.style.left = h.x + '%';
+    el.style.top = h.y + '%';
+    el.textContent = h.tag;
+    stage.appendChild(el);
+    attachHotspot(el);
+  });
+
+  // List
+  const container = document.getElementById('hs-list-container');
+  const listEl = document.getElementById('hs-list-items');
+  if (studentHotspots.length === 0) { container.style.display = 'none'; return; }
+  container.style.display = 'block';
+  listEl.innerHTML = studentHotspots.map((h, i) => `
+    <div class="hs-list-item">
+      <span class="hi-badge" style="background:${dimColors[h.dim]||'#888'}">${h.tag}</span>
+      <div class="hi-content">
+        <div class="hi-name">${h.title || h.element || '(sin título)'}</div>
+        <div class="hi-dim">${dimLabels[h.dim] || ''} ${h.element ? '· ' + h.element : ''}</div>
+        ${h.desc ? `<div class="hi-desc">${h.desc.substring(0,90)}${h.desc.length>90?'…':''}</div>` : ''}
+      </div>
+      <button class="hi-del" onclick="removeHotspot(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════
+// SUBMIT
+// ═══════════════════════════════════════
+function submitForm() {
+  const n1 = document.getElementById('si-n1').value.trim();
+  const email = document.getElementById('si-email').value.trim();
+  const seccion = document.getElementById('si-seccion').value.trim();
+  const n2 = document.getElementById('si-n2').value.trim();
+  const n3 = document.getElementById('si-n3').value.trim();
+  const n4 = document.getElementById('si-n4').value.trim();
+  const cod = document.getElementById('mx-cod').value.trim();
+  const den = document.getElementById('mx-den').value.trim();
+  const con = document.getElementById('mx-con').value.trim();
+  const fal = document.getElementById('mx-fal').value.trim();
+
+  if (!n1) { alert('Ingresa el nombre del integrante 1.'); return; }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert('Ingresa un correo electrónico válido.'); return; }
+  if (!seccion) { alert('Ingresa la sección del grupo.'); return; }
+  if (!cod || !den || !con || !fal) { alert('Completa las cuatro dimensiones de la matriz de análisis.'); return; }
+
+  const p = pieces[currentPiece];
+  const integrantes = [n1,n2,n3,n4].filter(Boolean).join(', ');
+  const hsText = studentHotspots.length > 0
+    ? studentHotspots.map((h,i) => `  ${h.tag} [${dimLabels[h.dim]||h.dim}] — ${h.title||h.element}: ${h.desc}`).join('\n')
+    : '  (sin hotspots registrados)';
+
+  const body = `ANÁLISIS VISUAL INTERACTIVO — CRT2 / FASE 4 PRÁCTICA
+UTP — Comprensión y Redacción de Textos 2
+=========================================================
+EQUIPO: ${integrantes}
+CORREO: ${email}
+SECCIÓN: ${seccion}
+PIEZA ANALIZADA: ${p.name} (${p.year})
+TRÁILER: ${p.trailer}
+
+━━━━ HOTSPOTS (${studentHotspots.length}) ━━━━
+${hsText}
+
+━━━━ MATRIZ DE ANÁLISIS ━━━━
+
+[CÓDIGOS VISUALES]
+${cod}
+
+[DENOTACIÓN — nivel 1]
+${den}
+
+[CONNOTACIÓN — nivel 2]
+${con}
+
+[FALACIA REFERENCIAL]
+${fal}
+
+---
+Enviado desde: Formulario Análisis Visual Interactivo — CRT2 / UTP`;
+
+  const subject = encodeURIComponent(`CRT2 Análisis Visual — ${p.name} — ${seccion} — ${n1}`);
+  const bodyEnc = encodeURIComponent(body);
+  window.location.href = `mailto:c12139@utp.edu.pe?cc=${encodeURIComponent(email)}&subject=${subject}&body=${bodyEnc}`;
+  document.getElementById('success-banner').style.display = 'block';
+}
+</script>
+</body>
+</html>
